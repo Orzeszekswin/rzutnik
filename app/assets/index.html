@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Rzutnik MaD3D — projection mapping</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#eee;font-family:system-ui,Roboto,Arial,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;background:#000}
+canvas#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#bar{position:fixed;left:0;right:0;bottom:0;background:rgba(12,12,20,.94);border-top:1px solid #333;
+ padding:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;z-index:5;max-height:46vh;overflow:auto}
+button,select,input[type=text]{background:#23233a;color:#fff;border:1px solid #444;border-radius:10px;
+ padding:10px 12px;font-size:15px}
+button:active{background:#3a3a66} button.on{background:#6a3df0;border-color:#9a7bff}
+button.big{background:#6a3df0;font-weight:700}
+label{font-size:13px;color:#bbb;display:flex;align-items:center;gap:5px}
+input[type=range]{width:90px} input[type=color]{width:44px;height:38px;border:none;background:none;padding:0}
+#panel{position:fixed;top:0;right:0;width:min(330px,92vw);max-height:100%;overflow:auto;z-index:6;
+ background:rgba(14,14,24,.96);border-left:1px solid #333;padding:12px;display:none}
+#panel.open{display:block}
+#panel h2{margin:2px 0 10px;font-size:19px} #panel h3{margin:16px 0 6px;font-size:15px;color:#b9a7ff}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center}
+#msg{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:7;background:rgba(20,20,35,.92);
+ border:1px solid #555;border-radius:12px;padding:9px 14px;font-size:15px;display:none;max-width:92vw;text-align:center}
+#hint{position:fixed;top:8px;left:8px;z-index:4;color:#888;font-size:12px;background:rgba(0,0,0,.45);
+ padding:5px 8px;border-radius:8px;pointer-events:none}
+body.present #bar,body.present #panel,body.present #hint{display:none}
+#exitZone{position:fixed;top:0;left:0;width:90px;height:90px;z-index:8;display:none}
+body.present #exitZone{display:block}
+.small{font-size:13px;color:#aaa;line-height:1.45}
+.zoneItem{display:flex;gap:6px;align-items:center;width:100%;text-align:left}
+.zoneItem.sel{border-color:#9a7bff;background:#33265e}
+</style></head><body>
+<div id="stage"><canvas id="view"></canvas></div>
+<div id="hint">Rzutnik MaD3D · przeciągaj narożniki strefy palcem</div>
+<div id="msg"></div><div id="exitZone"></div>
+
+<div id="bar">
+  <button id="addRect">＋ Prostokąt</button>
+  <button id="addPoly">＋ Wielokąt</button>
+  <button id="addTri">＋ Trójkąt</button>
+  <button id="addCircle">＋ Koło</button>
+  <button id="panelBtn">⚙ Strefa / projekt</button>
+  <button id="gridBtn">Siatka</button>
+  <button id="checkerBtn">Szachownica</button>
+  <button id="presentBtn" class="big">▶ Prezentacja</button>
+</div>
+
+<div id="panel">
+  <h2 id="zoneTitle">Strefa</h2>
+  <div class="row"><input type="text" id="zoneName" style="flex:1" placeholder="Nazwa strefy"></div>
+  <h3>Co wyświetlić w strefie</h3>
+  <div class="row">
+    <select id="contentSel">
+      <option value="efekt">Efekt animowany</option>
+      <option value="film">Film z galerii</option>
+      <option value="zdjecie">Zdjęcie z galerii</option>
+      <option value="kolor">Kolor</option>
+      <option value="napis">Napis</option>
+    </select>
+    <select id="effectSel">
+      <option value="fala">Fala</option><option value="ogien">Ogień</option>
+      <option value="deszcz">Deszcz</option><option value="gwiazdy">Gwiazdy</option>
+      <option value="snieg">Śnieg</option><option value="tecza">Tęcza</option>
+      <option value="puls">Puls / koła</option><option value="plasma">Plazma</option>
+    </select>
+  </div>
+  <div class="row">
+    <button id="mediaBtn">📁 Wybierz film / zdjęcie</button>
+    <input type="file" id="mediaFile" accept="video/*,image/*" hidden>
+  </div>
+  <div class="small" id="mediaInfo">Film i zdjęcie zapisują się w telefonie i zostają po zamknięciu aplikacji.</div>
+  <div class="row"><input type="text" id="textInput" style="flex:1" placeholder="Tekst napisu"></div>
+  <div class="row">
+    <label>Kolor <input type="color" id="color1" value="#7c4dff"></label>
+    <label>Kolor 2 <input type="color" id="color2" value="#00e5ff"></label>
+    <label>Dopasowanie
+      <select id="fitSel"><option value="cover">Wypełnij (przytnij)</option>
+      <option value="stretch">Rozciągnij</option></select></label>
+  </div>
+  <div class="row">
+    <label>Przezroczystość <input type="range" id="opacity" min="5" max="100" value="100"></label>
+    <label>Jasność strefy <input type="range" id="zbright" min="10" max="150" value="100"></label>
+    <label>Szybkość <input type="range" id="speed" min="10" max="300" value="100"></label>
+  </div>
+  <h3>Punkty strefy</h3>
+  <div class="row">
+    <button id="addPointBtn">＋ Punkt na krawędzi</button>
+    <button id="delPointBtn">− Usuń punkt</button>
+  </div>
+  <div class="small">Dotknij punktu, aby go wybrać. Przeciągaj punkty palcem. Przeciąganie środka strefy przesuwa całą strefę. Strzałki przesuwają wybrany punkt o 1 piksel rzutnika.</div>
+  <div class="row">
+    <button data-nudge="-1,0">←</button><button data-nudge="1,0">→</button>
+    <button data-nudge="0,-1">↑</button><button data-nudge="0,1">↓</button>
+    <label><input type="checkbox" id="snap"> Przyciągaj do siatki</label>
+  </div>
+  <h3>Strefa</h3>
+  <div class="row">
+    <button id="dupBtn">Duplikuj</button><button id="delBtn">Usuń</button>
+    <button id="upBtn">Warstwa wyżej</button><button id="downBtn">Warstwa niżej</button>
+    <button id="visBtn">Ukryj/pokaż</button>
+  </div>
+  <div id="zoneList"></div>
+  <h3>Ekran rzutnika</h3>
+  <div class="row">
+    <label>Jasność ekranu <input type="range" id="bright" min="10" max="100" value="100"></label>
+    <label>Obrót
+      <select id="rotSel"><option value="0">0°</option><option value="90">90°</option>
+      <option value="180">180°</option><option value="270">270°</option></select></label>
+  </div>
+  <div class="row">
+    <button id="landscapeBtn">Poziomo</button><button id="portraitBtn">Pionowo</button>
+    <button id="blackBtn">Czarny ekran</button>
+  </div>
+  <h3>Projekt</h3>
+  <div class="row"><input type="text" id="projName" style="flex:1" placeholder="Nazwa projektu" value="Mój projekt"></div>
+  <div class="row">
+    <button id="saveBtn">💾 Zapisz projekt</button>
+    <select id="projSel"></select>
+    <button id="loadBtn">Wczytaj</button><button id="delProjBtn">Usuń projekt</button>
+  </div>
+  <div class="row">
+    <button id="exportBtn">Eksport JSON</button>
+    <button id="importBtn">Import JSON</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <button id="newBtn">Nowy układ</button>
+  </div>
+  <p class="small">Podłączenie rzutnika: kabel USB-C → HDMI albo bezprzewodowe udostępnianie ekranu
+  (Smart View / Miracast / Chromecast). Telefon pokazuje ten sam obraz co rzutnik.
+  W trybie prezentacji dotknij dwukrotnie lewego górnego rogu, aby wrócić do edycji.</p>
+  <h3>Aktualizacja</h3>
+  <div class="row">
+    <button id="updateBtn">🔄 Sprawdź aktualizacje</button>
+    <span class="small" id="verLab"></span>
+  </div>
+  <div class="small">Aktualizacje pobierają się z GitHuba (Orzeszekswin/rzutnik) i instalują
+  w aplikacji, bez nowego pliku APK. Projekty i media zostają.</div>
+  <div class="row"><button id="closePanel">Zamknij panel</button></div>
+</div>
+
+<script src="core.js"></script>
+<script src="update-logic.js"></script>
+<script>
+'use strict';
+const APP_VERSION="1.1.0";
+const MANIFEST_URL="https://orzeszekswin.github.io/rzutnik/manifest.json";
+window.__rzutnikAlive=true; /* shell: paczka zyje, watchdog czeka dluzej na init */
+const C = window.RzutnikCore;
+const canvas = document.getElementById('view'), ctx = canvas.getContext('2d');
+let W=0,H=0,DPR=1;
+let zones=[], selId=null, selPoint=0, grid=false, checker=false, black=false;
+let settings={brightness:1,rotation:0};
+const media={}; // zoneId -> {type,el,url,name,blob}
+const mediaStore=(typeof indexedDB!=="undefined")?rzutnikMediaStore(indexedDB):null;
+const $=id=>document.getElementById(id);
+function msg(t,ms){const m=$('msg');m.textContent=t;m.style.display='block';
+  clearTimeout(msg._t);msg._t=setTimeout(()=>m.style.display='none',ms||3200);}
+function sel(){return zones.find(z=>z.id===selId)||null;}
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);
+  W=window.innerWidth;H=window.innerHeight;
+  canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);}
+window.addEventListener('resize',resize);resize();
+
+// ---------- efekty na canvasie zrodlowym ----------
+const src=document.createElement('canvas');src.width=512;src.height=320;
+const sctx=src.getContext('2d');
+function hexRgb(h){const n=parseInt(h.slice(1),16);return[n>>16&255,n>>8&255,n&255];}
+function drawEffect(z,t){
+  const w=src.width,h=src.height,g=sctx,[r1,g1,b1]=hexRgb(z.color),[r2,g2,b2]=hexRgb(z.color2);
+  const tt=t*0.001*z.speed;
+  g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,w,h);
+  if(z.content==='kolor'){g.fillStyle=z.color;g.fillRect(0,0,w,h);return;}
+  if(z.content==='napis'||(z.content==='efekt'&&z.effect==='napis')){
+    const gr=g.createLinearGradient(0,0,w,h);gr.addColorStop(0,z.color);gr.addColorStop(1,z.color2);
+    g.fillStyle=gr;g.fillRect(0,0,w,h);g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';
+    let fs=90;g.font='800 '+fs+'px system-ui,Arial';
+    while(g.measureText(z.text||'MaD3D').width>w*0.92&&fs>18){fs-=6;g.font='800 '+fs+'px system-ui,Arial';}
+    g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=12;
+    g.fillText(z.text||'MaD3D',w/2,h/2+Math.sin(tt*2)*6);g.shadowBlur=0;return;
+  }
+  const e=z.effect;
+  if(e==='fala'||e==='plasma'){
+    const img=g.createImageData(w,h),d=img.data;
+    for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){
+      let v;
+      if(e==='fala')v=0.5+0.5*Math.sin(x*0.025+tt*3+Math.sin(y*0.03+tt*2)*2);
+      else v=0.5+0.25*(Math.sin(x*0.03+tt*2)+Math.sin(y*0.04-tt*1.7)+
+        Math.sin((x+y)*0.02+tt)+Math.sin(Math.hypot(x-w/2,y-h/2)*0.045-tt*3));
+      v=Math.max(0,Math.min(1,v));
+      for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){
+        const i=((y+dy)*w+x+dx)*4;
+        d[i]=r1+(r2-r1)*v;d[i+1]=g1+(g2-g1)*v;d[i+2]=b1+(b2-b1)*v;d[i+3]=255;}
+    }
+    g.putImageData(img,0,0);return;
+  }
+  if(e==='tecza'){
+    for(let x=0;x<w;x+=4){g.fillStyle='hsl('+((x/w*360+tt*60)%360)+',95%,55%)';g.fillRect(x,0,4,h);}
+    return;
+  }
+  if(e==='puls'){
+    g.fillStyle='#050510';g.fillRect(0,0,w,h);
+    for(let i=0;i<9;i++){const rad=((tt*90+i*55)%495);
+      g.beginPath();g.arc(w/2,h/2,rad,0,7);
+      g.strokeStyle='hsla('+((i*40+tt*40)%360)+',95%,65%,'+(1-rad/495)+')';
+      g.lineWidth=16;g.stroke();}
+    return;
+  }
+  if(e==='ogien'){
+    g.fillStyle='#120300';g.fillRect(0,0,w,h);
+    for(let i=0;i<260;i++){
+      const seed=i*127.1,ph=(tt*(0.5+(i%7)*0.09)+seed)%1;
+      const x=(Math.sin(seed)*0.5+0.5)*w+Math.sin(tt*4+i)*18*ph;
+      const y=h-ph*h*0.95,rad=(1-ph)*34+4;
+      const gr=g.createRadialGradient(x,y,0,x,y,rad);
+      gr.addColorStop(0,'rgba(255,230,150,'+(0.75*(1-ph))+')');
+      gr.addColorStop(0.45,'rgba(255,110,0,'+(0.55*(1-ph))+')');
+      gr.addColorStop(1,'rgba(180,0,0,0)');
+      g.fillStyle=gr;g.beginPath();g.arc(x,y,rad,0,7);g.fill();
+    }return;
+  }
+  if(e==='deszcz'||e==='snieg'||e==='gwiazdy'){
+    const gr=g.createLinearGradient(0,0,0,h);
+    gr.addColorStop(0,e==='gwiazdy'?'#02020f':'#06121f');gr.addColorStop(1,'#000');
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    for(let i=0;i<220;i++){
+      const sx=(Math.sin(i*91.7)*0.5+0.5)*w, sy0=(Math.cos(i*57.3)*0.5+0.5)*h;
+      if(e==='gwiazdy'){
+        const tw=0.35+0.65*Math.abs(Math.sin(tt*2+i));
+        g.fillStyle='rgba(255,255,255,'+tw+')';
+        const r=(i%3)+0.7;g.beginPath();g.arc(sx,sy0,r,0,7);g.fill();
+      }else{
+        const speed=e==='deszcz'?260:55, y=(sy0+tt*speed*(0.6+(i%5)*0.16))%(h+30)-15;
+        const x=sx+Math.sin(tt+i)*(e==='snieg'?14:2);
+        if(e==='deszcz'){g.strokeStyle='rgba(150,210,255,.75)';g.lineWidth=1.6;
+          g.beginPath();g.moveTo(x,y);g.lineTo(x-4,y+22);g.stroke();}
+        else{g.fillStyle='rgba(255,255,255,.92)';g.beginPath();
+          g.arc(x,y,1.5+(i%4),0,7);g.fill();}
+      }
+    }return;
+  }
+  g.fillStyle=z.color;g.fillRect(0,0,w,h);
+}
+function drawMediaCover(z){
+  const m=media[z.id];if(!m)return false;
+  const el=m.el,w=src.width,h=src.height;
+  const iw=el.videoWidth||el.naturalWidth,ih=el.videoHeight||el.naturalHeight;
+  if(!iw||!ih)return false;
+  sctx.fillStyle='#000';sctx.fillRect(0,0,w,h);
+  if(z.fit==='stretch'){sctx.drawImage(el,0,0,w,h);}
+  else{const s=Math.max(w/iw,h/ih),dw=iw*s,dh=ih*s;
+    sctx.drawImage(el,(w-dw)/2,(h-dh)/2,dw,dh);}
+  return true;
+}
+
+// ---------- warp: siatka trojkatow + transformacja afiniczna ----------
+function triTex(img,sx0,sy0,sx1,sy1,sx2,sy2,dx0,dy0,dx1,dy1,dx2,dy2){
+  const den=(sy1-sy2)*(sx0-sx2)+(sx2-sx1)*(sy0-sy2);
+  if(Math.abs(den)<1e-9)return;
+  // Macierz afiniczna zrodlo->cel z 3 par punktow
+  const m11=((dx0-dx2)*(sy1-sy2)-(dx1-dx2)*(sy0-sy2))/den;
+  const m12=((dx1-dx2)*(sx0-sx2)-(dx0-dx2)*(sx1-sx2))/den;
+  const m21=((dy0-dy2)*(sy1-sy2)-(dy1-dy2)*(sy0-sy2))/den;
+  const m22=((dy1-dy2)*(sx0-sx2)-(dy0-dy2)*(sx1-sx2))/den;
+  const e=dx2-m11*sx2-m12*sy2, f=dy2-m21*sx2-m22*sy2;
+  ctx.save();
+  ctx.beginPath();ctx.moveTo(dx0,dy0);ctx.lineTo(dx1,dy1);ctx.lineTo(dx2,dy2);ctx.closePath();ctx.clip();
+  ctx.transform(m11,m21,m12,m22,e,f);
+  ctx.drawImage(img,0,0);
+  ctx.restore();
+}
+function warpQuad(img,quad){ // quad: 4 punkty docelowe w px, kolejnosc TL,TR,BR,BL
+  const Hm=C.homography(C.unitSquare(),quad.map(p=>({x:p.x,y:p.y})));
+  if(!Hm)return;
+  const N=14,sw=img.width,sh=img.height;
+  const pt=(u,v)=>C.applyH(Hm,u,v);
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+    const u0=i/N,u1=(i+1)/N,v0=j/N,v1=(j+1)/N;
+    const A=pt(u0,v0),B=pt(u1,v0),Cc=pt(u1,v1),D=pt(u0,v1);
+    triTex(img,u0*sw,v0*sh,u1*sw,v0*sh,u1*sw,v1*sh,A.x,A.y,B.x,B.y,Cc.x,Cc.y);
+    triTex(img,u0*sw,v0*sh,u1*sw,v1*sh,u0*sw,v1*sh,A.x,A.y,Cc.x,Cc.y,D.x,D.y);
+  }
+}
+function zoneQuadPx(z){
+  if(z.points.length===4)return z.points.map(p=>({x:p.x*W,y:p.y*H}));
+  const b=C.bbox(z.points);
+  return [{x:b.x0*W,y:b.y0*H},{x:b.x1*W,y:b.y0*H},{x:b.x1*W,y:b.y1*H},{x:b.x0*W,y:b.y1*H}];
+}
+function drawZone(z,t){
+  if(!z.visible)return;
+  let ok=false;
+  if(z.content==='film'||z.content==='zdjecie')ok=drawMediaCover(z);
+  if(!ok)drawEffect(z,t);
+  ctx.save();
+  ctx.globalAlpha=Math.max(0,Math.min(1,z.opacity));
+  if(z.brightness!==1)ctx.filter='brightness('+z.brightness+')';
+  if(z.points.length!==4){
+    ctx.beginPath();
+    z.points.forEach((p,i)=>i?ctx.lineTo(p.x*W,p.y*H):ctx.moveTo(p.x*W,p.y*H));
+    ctx.closePath();ctx.clip();
+  }
+  warpQuad(src,zoneQuadPx(z));
+  ctx.restore();
+}
+function drawCalibration(){
+  if(checker){
+    const s=Math.max(24,Math.round(Math.min(W,H)/12));
+    for(let y=0;y<H;y+=s)for(let x=0;x<W;x+=s){
+      ctx.fillStyle=((x/s+y/s)%2===0)?'#fff':'#000';ctx.fillRect(x,y,s,s);}
+  }
+  if(grid){
+    ctx.strokeStyle='rgba(0,255,180,.85)';ctx.lineWidth=1;
+    for(let i=0;i<=10;i++){ctx.beginPath();ctx.moveTo(W*i/10,0);ctx.lineTo(W*i/10,H);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(0,H*i/10);ctx.lineTo(W,H*i/10);ctx.stroke();}
+    ctx.strokeStyle='#ff3355';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);ctx.stroke();
+    ctx.strokeRect(2,2,W-4,H-4);
+  }
+}
+function drawHandles(){
+  if(document.body.classList.contains('present'))return;
+  zones.forEach(z=>{
+    const isSel=z.id===selId;
+    ctx.beginPath();
+    z.points.forEach((p,i)=>i?ctx.lineTo(p.x*W,p.y*H):ctx.moveTo(p.x*W,p.y*H));
+    ctx.closePath();
+    ctx.strokeStyle=isSel?'#ffd54f':'rgba(255,255,255,.55)';
+    ctx.lineWidth=isSel?3:1.5;ctx.stroke();
+    if(isSel)z.points.forEach((p,i)=>{
+      ctx.beginPath();ctx.arc(p.x*W,p.y*H,i===selPoint?17:13,0,7);
+      ctx.fillStyle=i===selPoint?'#ffd54f':'#fff';ctx.fill();
+      ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.stroke();
+      ctx.fillStyle='#111';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(String(i+1),p.x*W,p.y*H);
+    });
+  });
+}
+let lastT=0;
+function frame(t){
+  requestAnimationFrame(frame);
+  if(t-lastT<15)return;lastT=t;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  if(!black){
+    ctx.save();
+    if(settings.rotation){
+      ctx.translate(W/2,H/2);ctx.rotate(settings.rotation*Math.PI/180);
+      const sc=(settings.rotation%180===0)?1:Math.min(W/H,H/W);
+      ctx.scale(sc,sc);ctx.translate(-W/2,-H/2);
+    }
+    drawCalibration();
+    zones.forEach(z=>drawZone(z,t));
+    ctx.restore();
+    drawHandles();
+  }
+}
+requestAnimationFrame(frame);
+
+// ---------- dotyk: przeciaganie punktow i stref ----------
+let drag=null;
+function pos(ev){const r=canvas.getBoundingClientRect();
+  return{x:(ev.clientX-r.left)/r.width,y:(ev.clientY-r.top)/r.height};}
+canvas.addEventListener('pointerdown',ev=>{
+  if(document.body.classList.contains('present'))return;
+  const p=pos(ev);canvas.setPointerCapture(ev.pointerId);
+  const z=sel();
+  if(z){
+    let best=-1,bd=1e9;
+    z.points.forEach((pt,i)=>{const d=Math.hypot((pt.x-p.x)*W,(pt.y-p.y)*H);
+      if(d<bd){bd=d;best=i;}});
+    if(bd<44){selPoint=best;drag={type:'point',id:z.id,index:best};syncPanel();return;}
+  }
+  for(let i=zones.length-1;i>=0;i--){
+    if(C.pointInPolygon(p,zones[i].points)){
+      selId=zones[i].id;selPoint=0;
+      drag={type:'zone',id:selId,last:p};syncPanel();return;
+    }
+  }
+});
+canvas.addEventListener('pointermove',ev=>{
+  if(!drag)return;const p=pos(ev),z=zones.find(q=>q.id===drag.id);if(!z)return;
+  if(drag.type==='point'){
+    let x=p.x,y=p.y;
+    if($('snap').checked){x=Math.round(x*20)/20;y=Math.round(y*20)/20;}
+    z.points[drag.index]={x:Math.min(1.15,Math.max(-0.15,x)),y:Math.min(1.15,Math.max(-0.15,y))};
+  }else{
+    C.moveZone(z,p.x-drag.last.x,p.y-drag.last.y);drag.last=p;
+  }
+});
+canvas.addEventListener('pointerup',()=>{drag=null;autosave();});
+canvas.addEventListener('pointercancel',()=>{drag=null;});
+
+// ---------- UI ----------
+function addZone(kind){
+  const n=zones.length;
+  const z=C.makeZone(kind,{cx:0.32+(n%3)*0.18,cy:0.34+(n%3)*0.14,
+    name:'Strefa '+(n+1),effect:['fala','ogien','gwiazdy','deszcz'][n%4]});
+  zones.push(z);selId=z.id;selPoint=0;syncPanel();autosave();
+  msg('Dodano strefę. Przeciągaj jej narożniki na krawędzie ściany / przedmiotu.');
+}
+$('addRect').onclick=()=>addZone('prostokat');
+$('addPoly').onclick=()=>addZone('wielokat');
+$('addTri').onclick=()=>addZone('trojkat');
+$('addCircle').onclick=()=>addZone('kolo');
+$('panelBtn').onclick=()=>{$('panel').classList.toggle('open');syncPanel();};
+$('closePanel').onclick=()=>$('panel').classList.remove('open');
+$('gridBtn').onclick=e=>{grid=!grid;e.target.classList.toggle('on',grid);};
+$('checkerBtn').onclick=e=>{checker=!checker;e.target.classList.toggle('on',checker);};
+$('blackBtn').onclick=e=>{black=!black;e.target.classList.toggle('on',black);
+  msg(black?'Czarny ekran włączony.':'Czarny ekran wyłączony.');};
+let wakeLock=null;
+async function present(on){
+  document.body.classList.toggle('present',on);
+  $('panel').classList.remove('open');
+  try{
+    if(on&&navigator.wakeLock)wakeLock=await navigator.wakeLock.request('screen');
+    if(!on&&wakeLock){await wakeLock.release();wakeLock=null;}
+  }catch(e){}
+  if(window.Android&&Android.setFullscreen)Android.setFullscreen(on);
+}
+$('presentBtn').onclick=()=>{msg('Tryb prezentacji. Powrót: dwukrotne dotknięcie lewego górnego rogu.',2600);
+  setTimeout(()=>present(true),650);};
+let lastTap=0;
+$('exitZone').addEventListener('pointerdown',()=>{
+  const now=Date.now();
+  if(now-lastTap<450){present(false);msg('Tryb edycji.');}
+  lastTap=now;
+});
+function syncPanel(){
+  const z=sel();
+  $('zoneTitle').textContent=z?('Strefa: '+z.name):'Brak strefy';
+  if(z){
+    $('zoneName').value=z.name;$('contentSel').value=z.content;
+    $('effectSel').value=z.effect;$('textInput').value=z.text;
+    $('color1').value=z.color;$('color2').value=z.color2;$('fitSel').value=z.fit;
+    $('opacity').value=Math.round(z.opacity*100);
+    $('zbright').value=Math.round(z.brightness*100);
+    $('speed').value=Math.round(z.speed*100);
+    $('mediaInfo').textContent=z.mediaName?('Wybrane media: '+z.mediaName+
+      ' (zapisane w telefonie)'):'Film i zdjęcie zapisują się w telefonie i zostają po zamknięciu aplikacji.';
+  }
+  $('bright').value=Math.round(settings.brightness*100);
+  $('rotSel').value=String(settings.rotation);
+  const list=$('zoneList');list.innerHTML='';
+  zones.slice().reverse().forEach(zz=>{
+    const b=document.createElement('button');
+    b.className='zoneItem'+(zz.id===selId?' sel':'');
+    b.textContent=(zz.visible?'👁 ':'🚫 ')+zz.name+' · '+zz.points.length+' pkt · '+
+      (zz.content==='efekt'?zz.effect:zz.content);
+    b.onclick=()=>{selId=zz.id;selPoint=0;syncPanel();};
+    list.appendChild(b);
+  });
+  refreshProjects();
+}
+function bind(id,fn){$(id).addEventListener('input',e=>{const z=sel();if(z)fn(z,e.target);autosave();});}
+bind('zoneName',(z,el)=>{z.name=el.value;});
+bind('contentSel',(z,el)=>{z.content=el.value;syncPanel();});
+bind('effectSel',(z,el)=>{z.effect=el.value;z.content='efekt';$('contentSel').value='efekt';});
+bind('textInput',(z,el)=>{z.text=el.value;if(z.content!=='napis'){z.content='napis';$('contentSel').value='napis';}});
+bind('color1',(z,el)=>z.color=el.value);
+bind('color2',(z,el)=>z.color2=el.value);
+bind('fitSel',(z,el)=>z.fit=el.value);
+bind('opacity',(z,el)=>z.opacity=el.value/100);
+bind('zbright',(z,el)=>z.brightness=el.value/100);
+bind('speed',(z,el)=>z.speed=el.value/100);
+$('mediaBtn').onclick=()=>$('mediaFile').click();
+function attachMedia(z,blob,type,name){
+  if(media[z.id]&&media[z.id].url)URL.revokeObjectURL(media[z.id].url);
+  const url=URL.createObjectURL(blob);
+  if(type==='film'){
+    const v=document.createElement('video');
+    v.src=url;v.loop=true;v.muted=true;v.playsInline=true;v.autoplay=true;
+    v.play().catch(()=>{});
+    media[z.id]={type:'film',el:v,url:url,name:name,blob:blob};
+  }else{
+    const im=new Image();im.src=url;
+    media[z.id]={type:'zdjecie',el:im,url:url,name:name,blob:blob};
+  }
+}
+async function restoreMedia(){
+  if(!mediaStore)return;
+  for(const z of zones){
+    if((z.content==='film'||z.content==='zdjecie')&&!media[z.id]){
+      try{
+        const rec=await mediaStore.get(z.id);
+        if(rec&&rec.blob){attachMedia(z,rec.blob,rec.type,rec.name);
+          if(rec.name)z.mediaName=rec.name;}
+      }catch(e){}
+    }
+  }
+  syncPanel();
+}
+$('mediaFile').addEventListener('change',async e=>{
+  const f=e.target.files[0],z=sel();if(!f||!z)return;
+  const type=f.type.startsWith('video/')?'film':'zdjecie';
+  attachMedia(z,f,type,f.name);
+  z.content=type;z.mediaName=f.name;syncPanel();autosave();
+  msg('Wstawiono: '+f.name+' — dopasuj narożniki strefy do ściany.');
+  e.target.value='';
+  if(mediaStore){
+    try{await mediaStore.put(z.id,{blob:f,type:type,name:f.name,savedAt:Date.now()});
+      msg('Wstawiono i zapisano w telefonie: '+f.name);}
+    catch(err){msg('Wstawiono, ale nie udało się zapisać w telefonie ('+
+      (err&&err.message||err)+') — po zamknięciu wybierz plik ponownie.',5200);}
+  }
+});
+$('addPointBtn').onclick=()=>{const z=sel();if(!z)return;
+  if(C.addPoint(z,selPoint)){selPoint++;msg('Dodano punkt. Przeciągnij go we właściwe miejsce.');}
+  else msg('Maksymalnie 24 punkty w strefie.');
+  syncPanel();autosave();};
+$('delPointBtn').onclick=()=>{const z=sel();if(!z)return;
+  if(C.removePoint(z,selPoint)){selPoint=Math.max(0,selPoint-1);msg('Usunięto punkt.');}
+  else msg('Strefa musi mieć co najmniej 3 punkty.');
+  syncPanel();autosave();};
+document.querySelectorAll('[data-nudge]').forEach(b=>b.onclick=()=>{
+  const z=sel();if(!z)return;const[a,bb]=b.dataset.nudge.split(',').map(Number);
+  const p=z.points[selPoint];p.x+=a/Math.max(1,W);p.y+=bb/Math.max(1,H);autosave();});
+$('dupBtn').onclick=()=>{const z=sel();if(!z)return;
+  const c=JSON.parse(JSON.stringify(z));
+  c.id='z'+Date.now().toString(36);c.name=z.name+' kopia';
+  C.moveZone(c,0.04,0.04);zones.push(c);selId=c.id;
+  if(media[z.id]&&media[z.id].blob){
+    attachMedia(c,media[z.id].blob,media[z.id].type,media[z.id].name);
+    if(mediaStore)mediaStore.put(c.id,{blob:media[z.id].blob,
+      type:media[z.id].type,name:media[z.id].name,savedAt:Date.now()}).catch(()=>{});
+  }
+  syncPanel();autosave();};
+$('delBtn').onclick=()=>{const z=sel();if(!z)return;
+  zones=zones.filter(q=>q.id!==z.id);
+  if(media[z.id]&&media[z.id].url)URL.revokeObjectURL(media[z.id].url);
+  delete media[z.id];
+  if(mediaStore)mediaStore.del(z.id).catch(()=>{});
+  selId=zones.length?zones[zones.length-1].id:null;syncPanel();autosave();msg('Usunięto strefę.');};
+function layer(d){const i=zones.findIndex(z=>z.id===selId);if(i<0)return;
+  const j=i+d;if(j<0||j>=zones.length)return;
+  [zones[i],zones[j]]=[zones[j],zones[i]];syncPanel();autosave();}
+$('upBtn').onclick=()=>layer(1);$('downBtn').onclick=()=>layer(-1);
+$('visBtn').onclick=()=>{const z=sel();if(z){z.visible=!z.visible;syncPanel();autosave();}};
+$('bright').addEventListener('input',e=>{
+  settings.brightness=e.target.value/100;
+  if(window.Android&&Android.setBrightness)Android.setBrightness(settings.brightness);
+  autosave();});
+$('rotSel').addEventListener('change',e=>{settings.rotation=+e.target.value;autosave();});
+$('landscapeBtn').onclick=()=>{if(window.Android&&Android.setOrientation)Android.setOrientation('landscape');};
+$('portraitBtn').onclick=()=>{if(window.Android&&Android.setOrientation)Android.setOrientation('portrait');};
+
+// ---------- projekty ----------
+const LS='rzutnik-projekty-v1', AUTO='rzutnik-autosave-v1';
+function readProjects(){try{return JSON.parse(localStorage.getItem(LS)||'{}');}catch(e){return{};}}
+function refreshProjects(){
+  const all=readProjects(),s=$('projSel'),cur=s.value;s.innerHTML='';
+  Object.keys(all).sort().forEach(name=>{
+    const o=document.createElement('option');o.value=name;o.textContent=name;s.appendChild(o);});
+  if(cur&&all[cur])s.value=cur;
+}
+function applyProject(p){
+  zones=p.zones;settings=Object.assign({brightness:1,rotation:0},p.settings||{});
+  selId=zones.length?zones[zones.length-1].id:null;selPoint=0;
+  if(window.Android&&Android.setBrightness)Android.setBrightness(settings.brightness);
+  $('projName').value=p.name||'Mój projekt';syncPanel();
+}
+function autosave(){
+  try{localStorage.setItem(AUTO,C.serializeProject($('projName').value||'Autosave',zones,settings));}catch(e){}
+}
+$('saveBtn').onclick=()=>{
+  const name=($('projName').value||'Mój projekt').trim();
+  const all=readProjects();
+  all[name]=C.serializeProject(name,zones,settings);
+  localStorage.setItem(LS,JSON.stringify(all));refreshProjects();$('projSel').value=name;
+  msg('Zapisano projekt „'+name+'” ('+zones.length+' stref).');};
+$('loadBtn').onclick=()=>{
+  const all=readProjects(),name=$('projSel').value;
+  if(!name||!all[name]){msg('Brak zapisanego projektu.');return;}
+  try{applyProject(C.parseProject(all[name]));restoreMedia();
+    msg('Wczytano projekt „'+name+'”.');}
+  catch(e){msg('Błąd projektu: '+e.message);}};
+$('delProjBtn').onclick=()=>{
+  const all=readProjects(),name=$('projSel').value;
+  if(name&&all[name]){delete all[name];localStorage.setItem(LS,JSON.stringify(all));
+    refreshProjects();msg('Usunięto projekt „'+name+'”.');}};
+$('exportBtn').onclick=()=>{
+  const name=($('projName').value||'projekt').trim();
+  const json=C.serializeProject(name,zones,settings);
+  if(window.Android&&Android.saveFile){
+    msg(Android.saveFile('rzutnik-'+name.replace(/[^\w\- ]/g,'')+'.json',
+      btoa(unescape(encodeURIComponent(json))),'application/json'));
+  }else{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));
+    a.download='rzutnik-projekt.json';a.click();
+  }};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{applyProject(C.parseProject(await f.text()));restoreMedia();msg('Zaimportowano projekt.');}
+  catch(err){msg('Błąd importu: '+err.message);}
+  e.target.value='';});
+$('newBtn').onclick=()=>{zones=[];selId=null;addZone('prostokat');msg('Nowy układ.');};
+
+// start: autosave albo przykladowa strefa
+try{
+  const auto=localStorage.getItem(AUTO);
+  if(auto){applyProject(C.parseProject(auto));}
+  else throw new Error('brak autosave');
+}catch(e){
+  const z=C.makeZone('prostokat',{cx:0.5,cy:0.46,w:0.62,h:0.56,name:'Strefa 1',effect:'fala'});
+  zones=[z];selId=z.id;syncPanel();
+}
+syncPanel();
+restoreMedia();
+
+// ---------- aktualizacje w aplikacji (jak w Muszce) ----------
+function launchUpdatePackage(pkg){
+  try{
+    if(location.hostname==="appassets.androidplatform.net"){
+      const target="https://appassets.androidplatform.net/assets/index.html";
+      try{window.top.location.replace(target);}catch(e){location.replace(target);}
+      return;
+    }
+  }catch(e){}
+  const frame=document.createElement("iframe");
+  frame.setAttribute("title","Rzutnik MaD3D");
+  frame.style.cssText="position:fixed;inset:0;width:100%;height:100%;border:0;z-index:9999;background:#000";
+  frame.srcdoc=pkg;
+  document.body.appendChild(frame);
+}
+const rzutnikUpdater=createRzutnikUpdater({
+  fetch:(u,o)=>fetch(u,o),
+  store:(typeof indexedDB!=="undefined")?rzutnikUpdateStore(indexedDB)
+    :{get:async()=>null,put:async()=>{throw new Error("brak IndexedDB");},del:async()=>{}},
+  storage:localStorage,
+  toast:t=>msg(t,4200),
+  saveState:()=>autosave(),
+  launch:pkg=>{setTimeout(()=>launchUpdatePackage(pkg),700);},
+  currentVersion:APP_VERSION,
+  manifestUrl:()=>MANIFEST_URL,
+  subtle:(window.crypto&&crypto.subtle)?crypto.subtle:null
+});
+$('verLab').textContent='Wersja '+APP_VERSION;
+$('hint').textContent='Rzutnik MaD3D v'+APP_VERSION+' · przeciągaj narożniki strefy palcem';
+$('updateBtn').onclick=()=>rzutnikUpdater.checkUpdate();
+/* ciche sprawdzenie po starcie: tylko informacja, instalacja na przycisk */
+setTimeout(async()=>{
+  try{
+    const res=await fetch(MANIFEST_URL,{cache:"no-store"});
+    if(!res.ok)return;
+    const man=await res.json();
+    if(man&&man.version&&versionNewer(man.version,APP_VERSION))
+      msg('Dostępna aktualizacja Rzutnika '+man.version+
+        ' — panel ⚙ → Sprawdź aktualizacje.',6000);
+  }catch(e){}
+},2500);
+/* potwierdzenie startu dla shella + ewentualna notatka o fallbacku */
+window.__rzutnikBooted=true;
+try{
+  localStorage.removeItem(RZUTNIK_BOOTING_KEY);
+  const note=localStorage.getItem(RZUTNIK_NOTE_KEY);
+  if(note){localStorage.removeItem(RZUTNIK_NOTE_KEY);
+    setTimeout(()=>msg('Aktualizacja nie ruszyła, działa wersja wbudowana '+APP_VERSION+' ✔',5200),900);}
+}catch(e){}
+</script></body></html>
