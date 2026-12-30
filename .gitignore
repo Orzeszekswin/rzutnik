@@ -1,0 +1,6 @@
+build/
+build-assets/
+dist/
+*.apk
+*.idsig
+podglad.png
