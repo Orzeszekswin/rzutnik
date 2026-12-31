@@ -1,7 +1,8 @@
 {
-  "version": "1.1.0",
-  "url": "https://orzeszekswin.github.io/rzutnik/rzutnik-v1.1.0.html",
-  "sha256": "9a2c9902052df617c3244dfc46d39fdb8562d496a374ef14901e85d5515c1b1d",
-  "size": 44454,
-  "notes": "Rzutnik MaD3D 1.1.0: aktualizacje w aplikacji, media trwale w telefonie."
+  "version": "2.0.0",
+  "url": "https://orzeszekswin.github.io/rzutnik/rzutnik-v2.0.0.html",
+  "sha256": "ec6cef2fe3d52eda5c08693bc455019ec6fa26a5090dc52042bd328b40753462",
+  "size": 158356,
+  "notes": "Rzutnik MaD3D 2.0.0: kreator, obrysy z kamery, materialy, aktywacja.",
+  "signature": "7345c734f85c12359bf0e4df4ae294d7268ab71102e0f5e7814de6818cbfcb3959ee6c25fefcc32ef43bf6b668746a7409c62eb649115643264801a2f01f988e"
 }
