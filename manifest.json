@@ -1,8 +1,8 @@
 {
-  "version": "2.0.6",
-  "url": "https://orzeszekswin.github.io/rzutnik/rzutnik-v2.0.6.html",
-  "sha256": "54134551a1d94ad15dee0665176c11ac8da0e2b03bb690a0d790c5c5a64ce13b",
-  "size": 238209,
-  "notes": "Rzutnik MaD3D 2.0.6: kreator, obrysy z kamery, materialy, aktywacja.",
-  "signature": "317ddd5e02870d539af3b282e1111852d38520509e5ca7979a411c639f87013460d8838acfdcfb769acd1e67f21d82d6f8781aaf31a3fa71e6eefd3e0be363b2"
+  "version": "2.0.7",
+  "url": "https://orzeszekswin.github.io/rzutnik/rzutnik-v2.0.7.html",
+  "sha256": "cb604d54a1ebbdb84fc0473a344692d86a714b26ea32c8eb982c43c72916c1e2",
+  "size": 239431,
+  "notes": "Rzutnik MaD3D 2.0.7: kreator, obrysy z kamery, materialy, aktywacja.",
+  "signature": "f90cd09ea0c43b11501d82e89845f258c22c3fa91a908738bc62edd3dcde5dcc1b42adc0a1e231f78d69da5e6a2207510926d942bbf9d69f0c31daeb3608f9c3"
 }
