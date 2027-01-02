@@ -46,9 +46,15 @@ function launchPackage(record,store){
  document.body.appendChild(frame);
  const started=Date.now();
  const watchdog=setInterval(()=>{
+  /* Paczka to loader z aplikacja w zagniezdzonym iframe - flagi startu
+     moga byc w dowolnym oknie w srodku, szukamy rekurencyjnie. */
   let booted=false,alive=false;
-  try{booted=!!(frame.contentWindow&&frame.contentWindow.__rzutnikBooted);
-      alive=!!(frame.contentWindow&&frame.contentWindow.__rzutnikAlive);}catch(e){}
+  const scan=w=>{try{if(!w)return;
+    if(w.__rzutnikBooted)booted=true;
+    if(w.__rzutnikAlive)alive=true;
+    for(let i=0;i<w.frames.length;i++)scan(w.frames[i]);
+   }catch(e){}};
+  scan(frame.contentWindow);
   if(booted){clearInterval(watchdog);return;}
   const limit=alive?PACKAGE_ALIVE_TIMEOUT_MS:PACKAGE_BOOT_TIMEOUT_MS;
   if(Date.now()-started>limit){
